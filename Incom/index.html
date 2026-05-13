@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Система учета личного бюджета</title>
+  
+  <!-- Подключение внешних библиотек -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- Подключение собственных стилей -->
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- ==================== ЭКРАН АВТОРИЗАЦИИ ==================== -->
+  <div id="auth-screen" class="container auth-container">
+    <div class="card auth-card">
+      <h2 class="auth-title">💰 Личный Бюджет</h2>
+      
+      <div class="auth-tabs">
+        <button class="btn btn-outline active" id="btn-login" onclick="showAuth('login')">Вход</button>
+        <button class="btn btn-outline" id="btn-register" onclick="showAuth('register')">Регистрация</button>
+      </div>
+      
+      <form id="auth-form" data-mode="login">
+        <input type="text" id="auth-name" class="input" placeholder="Имя пользователя" required>
+        <input type="password" id="auth-pass" class="input" placeholder="Пароль" required>
+        <button type="submit" id="auth-submit" class="btn btn-primary btn-full">Войти</button>
+      </form>
+      
+      <p id="auth-msg" class="auth-message"></p>
+    </div>
+  </div>
+
+  <!-- ==================== ОСНОВНОЕ ПРИЛОЖЕНИЕ ==================== -->
+  <div id="app-screen" class="container hidden">
+    <!-- Шапка -->
+    <header class="header">
+      <h2>📊 Дашборд</h2>
+      <div class="user-info">
+        <span id="user-display"></span>
+        <button class="btn btn-outline" onclick="logout()">Выйти</button>
+      </div>
+    </header>
+
+    <!-- Навигация -->
+    <nav class="nav">
+      <button class="nav-btn active" onclick="switchTab('dashboard', this)">Обзор</button>
+      <button class="nav-btn" onclick="switchTab('transactions', this)">Транзакции</button>
+      <button class="nav-btn" onclick="switchTab('categories', this)">Категории</button>
+      <button class="nav-btn" onclick="switchTab('reports', this)">Отчеты</button>
+    </nav>
+
+    <!-- ==================== ВКЛАДКА: ОБЗОР ==================== -->
+    <section id="tab-dashboard" class="tab-content">
+      <div class="balance-box">
+        <div class="balance-label">Текущий баланс</div>
+        <div class="balance-amount" id="balance">0 ₽</div>
+      </div>
+      
+      <div class="grid">
+        <div class="card">
+          <h3 class="card-title">Расходы по категориям</h3>
+          <div class="chart-container">
+            <canvas id="expenseChart"></canvas>
+          </div>
+        </div>
+        
+        <div class="card">
+          <h3 class="card-title">Доходы vs Расходы</h3>
+          <div class="chart-container">
+            <canvas id="incomeExpenseChart"></canvas>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА: ТРАНЗАКЦИИ ==================== -->
+    <section id="tab-transactions" class="tab-content hidden">
+      <div class="card">
+        <div class="section-header">
+          <h3 class="card-title">Список операций</h3>
+          <button class="btn btn-primary" onclick="openModal('transaction-modal')">
+            <i class="fa fa-plus"></i> Добавить
+          </button>
+        </div>
+        
+        <div class="filters">
+          <input type="date" id="filter-start" class="input" onchange="applyFilters()">
+          <input type="date" id="filter-end" class="input" onchange="applyFilters()">
+          <select id="filter-type" class="input" onchange="applyFilters()">
+            <option value="all">Все типы</option>
+            <option value="income">Доходы</option>
+            <option value="expense">Расходы</option>
+          </select>
+          <select id="filter-cat" class="input" onchange="applyFilters()">
+            <option value="all">Все категории</option>
+          </select>
+        </div>
+        
+        <div class="table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Дата</th>
+                <th>Категория</th>
+                <th>Тип</th>
+                <th>Сумма</th>
+                <th>Комментарий</th>
+                <th>Действия</th>
+              </tr>
+            </thead>
+            <tbody id="tx-table"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА: КАТЕГОРИИ ==================== -->
+    <section id="tab-categories" class="tab-content hidden">
+      <div class="card">
+        <div class="section-header">
+          <h3 class="card-title">Категории</h3>
+          <button class="btn btn-primary" onclick="openModal('cat-modal')">
+            <i class="fa fa-plus"></i> Новая
+          </button>
+        </div>
+        <ul id="cat-list" class="category-list"></ul>
+      </div>
+    </section>
+
+    <!-- ==================== ВКЛАДКА: ОТЧЕТЫ ==================== -->
+    <section id="tab-reports" class="tab-content hidden">
+      <div class="card">
+        <h3 class="card-title">Формирование отчета</h3>
+        
+        <div class="filters">
+          <input type="date" id="rep-start" class="input">
+          <input type="date" id="rep-end" class="input">
+          <button class="btn btn-danger" onclick="exportPDF()">
+            <i class="fa fa-file-pdf"></i> PDF
+          </button>
+          <button class="btn btn-success" onclick="exportExcel()">
+            <i class="fa fa-file-excel"></i> Excel
+          </button>
+        </div>
+        
+        <div id="rep-preview" class="report-preview"></div>
+      </div>
+    </section>
+  </div>
+
+   <!-- МОДАЛЬНОЕ ОКНО: ТРАНЗАКЦИЯ -->
+  <div id="transaction-modal" class="modal hidden">
+    <div class="modal-content">
+      <span class="close" onclick="closeModal('transaction-modal')">&times;</span>
+      <h3 class="modal-title">Операция</h3>
+      
+      <form id="tx-form">
+        <input type="date" id="tx-date" class="input" required>
+        <select id="tx-type" class="input" required>
+          <option value="expense">Расход</option>
+          <option value="income">Доход</option>
+        </select>
+        <select id="tx-cat" class="input" required></select>
+        <input type="number" id="tx-amount" class="input" placeholder="Сумма" step="0.01" required>
+        <input type="text" id="tx-note" class="input" placeholder="Комментарий">
+        <input type="hidden" id="tx-id">
+        <button type="submit" class="btn btn-primary btn-full">Сохранить</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- ==================== МОДАЛЬНОЕ ОКНО: КАТЕГОРИЯ ==================== -->
+  <div id="cat-modal" class="modal hidden">
+    <div class="modal-content">
+      <span class="close" onclick="closeModal('cat-modal')">&times;</span>
+      <h3 class="modal-title">Категория</h3>
+      
+      <form id="cat-form">
+        <input type="text" id="cat-name" class="input" placeholder="Название" required>
+        <select id="cat-type" class="input" required>
+          <option value="expense">Расходы</option>
+          <option value="income">Доходы</option>
+        </select>
+        <input type="hidden" id="cat-id">
+        <button type="submit" class="btn btn-primary btn-full">Сохранить</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Подключение JavaScript -->
+  <script src="js/app.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+</body>
+</html>
